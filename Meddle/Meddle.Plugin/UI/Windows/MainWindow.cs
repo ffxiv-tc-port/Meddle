@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using Dalamud.Interface;
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Bindings.ImGui;
 using Meddle.Plugin.Models;
 using Meddle.Plugin.UI.Layout;
@@ -78,18 +76,6 @@ public sealed class MainWindow : MeddleWindowBase
             if (ImGui.MenuItem("Updates"))
             {
                 updateWindow.IsOpen = true;
-            }
-            
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            using (ImRaii.PushColor(ImGuiCol.Text, new Vector4(0.8f, 0, 0, 1)))
-            {
-                if (ImGui.MenuItem(FontAwesomeIcon.Heart.ToIconString()))
-                {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = Constants.KoFiUrl, UseShellExecute = true
-                    });
-                }
             }
 
             ImGui.EndMenuBar();

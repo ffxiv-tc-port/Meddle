@@ -212,20 +212,6 @@ public class UpdateWindow : Window
         }
         
         ImGui.SameLine();
-        
-        using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(1f, 0.2f, 0.19f, 1)))
-        {
-            if (ImGui.Button("Donate", mainButtonSize))
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = Constants.KoFiUrl,
-                    UseShellExecute = true
-                });
-            }
-        }
-        
-        ImGui.SameLine();
 
         using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0.3f, 0.3f, 1f, 1)))
         {
