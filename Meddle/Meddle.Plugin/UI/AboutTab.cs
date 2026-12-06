@@ -41,10 +41,7 @@ public class AboutTab : ITab
         {
             if (ImGui.Button("Report an Issue", mainButtonSize))
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = Constants.MeddleBugReportUrl, UseShellExecute = true
-                });
+                Constants.OpenHttpsUrl(Constants.BugReportUrl);
             }
 
             if (ImGui.IsItemHovered())

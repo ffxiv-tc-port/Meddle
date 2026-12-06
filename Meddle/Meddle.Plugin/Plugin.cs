@@ -37,7 +37,13 @@ public sealed class Plugin : IDalamudPlugin
             InteropGenerator.Runtime.Resolver.GetInstance.Resolve();
 #endif
             
-            var config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+            var config = pluginInterface.GetPluginConfig() as Configuration;
+            if (config == null)
+            {
+                // 新安裝不自動彈出更新紀錄視窗（內容與連結是上游的）；既有使用者的設定照舊。
+                config = new Configuration();
+                config.UpdateConfig.ShowUpdateWindow = false;
+            }
             pluginInterface.Inject(config);
             config.Migrate(pluginLog);
             

@@ -72,10 +72,7 @@ public sealed class MainWindow : MeddleWindowBase
             
             if (ImGui.MenuItem("Bug Report"))
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = Constants.MeddleBugReportUrl, UseShellExecute = true
-                });
+                Constants.OpenHttpsUrl(Constants.BugReportUrl);
             }
             
             if (ImGui.MenuItem("Updates"))
