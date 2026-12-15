@@ -11,7 +11,7 @@ public class AboutTab : ITab
 {
     public void Dispose() { }
 
-    public string Name => "About";
+    public string Name => "關於";
     public MenuType MenuType => MenuType.Default;
     public int Order => (int) WindowOrder.About;
 
@@ -41,10 +41,7 @@ public class AboutTab : ITab
         {
             if (ImGui.Button("Report an Issue", mainButtonSize))
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = Constants.MeddleBugReportUrl, UseShellExecute = true
-                });
+                Constants.OpenHttpsUrl(Constants.BugReportUrl);
             }
 
             if (ImGui.IsItemHovered())

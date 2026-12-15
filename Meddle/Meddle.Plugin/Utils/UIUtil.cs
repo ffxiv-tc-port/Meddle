@@ -9,8 +9,10 @@ using Dalamud.Bindings.ImGui;
 using Meddle.Plugin.Models;
 using Meddle.Plugin.Models.Composer;
 using Meddle.Plugin.Models.Skeletons;
+using Meddle.Plugin.UI;
 using Meddle.Plugin.UI.Layout;
 using Meddle.Utils.Files.Structs.Material;
+using Microsoft.Extensions.Logging;
 using SharpGLTF.Transforms;
 using CustomizeData = Meddle.Utils.Export.CustomizeData;
 using CustomizeParameter = Meddle.Utils.Export.CustomizeParameter;
@@ -19,6 +21,28 @@ namespace Meddle.Plugin.Utils;
 
 public static class UiUtil
 {
+    private static readonly HashSet<string> LoggedUnverifiedSections = [];
+
+    /// <summary>
+    ///     結構偏移未對台服驗證的區塊：預設收起並附警告，第一次展開記一行 Information。
+    ///     回傳 false 時呼叫端必須整段不執行，不是只把畫面藏起來。
+    /// </summary>
+    public static bool UnverifiedOffsetSection(string label, ILogger log, string firstExpandMessage)
+    {
+        var expanded = ImGui.CollapsingHeader(label);
+        using (ImRaii.PushColor(ImGuiCol.Text, new Vector4(1, 0.4f, 0.4f, 1)))
+        {
+            ImGui.TextWrapped(Constants.TcUnverifiedOffsetWarning);
+        }
+
+        if (expanded && LoggedUnverifiedSections.Add(label))
+        {
+            log.LogInformation("{Message}", firstExpandMessage);
+        }
+
+        return expanded;
+    }
+
     public static void Text(string text, string? copyValue)
     {
         ImGui.Text(text);

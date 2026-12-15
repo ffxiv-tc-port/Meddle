@@ -29,7 +29,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(catchLightTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(catchlightOutDir, $"sphere_d_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(catchlightOutDir, $"sphere_d_array.{i}.png"), texture);
         }
         
         SaveAsVerticalArrayTexture(catchLightTex, catchlightOutDir, "sphere_d_array", catchLightTex.Header.CalculatedArraySize);
@@ -47,7 +47,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(tileNormTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(tileNormOutDir, $"tile_norm_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(tileNormOutDir, $"tile_norm_array.{i}.png"), texture);
         }
         
         var tileOrb = pack.GetFileOrReadFromDisk("chara/common/texture/tile_orb_array.tex");
@@ -59,7 +59,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(tileOrbTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(tileOrbOutDir, $"tile_orb_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(tileOrbOutDir, $"tile_orb_array.{i}.png"), texture);
         }
         
         SaveAsVerticalArrayTexture(tileNormTex, tileNormOutDir, "tile_norm_array", tileNormTex.Header.CalculatedArraySize);
@@ -79,7 +79,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(catchLightTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(catchlightOutDir, $"sphere_d_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(catchlightOutDir, $"sphere_d_array.{i}.png"), texture);
         }
         
         SaveAsVerticalArrayTexture(catchLightTex, catchlightOutDir, "sphere_d_array", catchLightTex.Header.CalculatedArraySize);
@@ -98,7 +98,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(detailDTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(detailDOutDir, $"detail_d_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(detailDOutDir, $"detail_d_array.{i}.png"), texture);
         }
 
         var detailN = pack.GetFileOrReadFromDisk("bgcommon/nature/detail/texture/detail_n_array.tex");
@@ -111,7 +111,7 @@ public static class ArrayTextureUtil
         {
             var img = ImageUtils.GetTexData(detailNTex, i, 0, 0);
             var texture = img.ImageAsPng();
-            File.WriteAllBytes(Path.Combine(detailNOutDir, $"detail_n_array.{i}.png"), texture.ToArray());
+            File.WriteAllBytes(Path.Combine(detailNOutDir, $"detail_n_array.{i}.png"), texture);
         }
         
         SaveAsVerticalArrayTexture(detailDTex, detailDOutDir, "detail_d_array", detailDTex.Header.CalculatedArraySize);
@@ -149,7 +149,8 @@ public static class ArrayTextureUtil
         // Save the combined image as a PNG
         var combinedImagePath = Path.Combine(outDir, $"{fileName}.{width}x{height}.vertical.png");
         using var memoryStream = new MemoryStream();
-        combinedImage.Bitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
+        using var combinedBitmap = combinedImage.Bitmap;
+        combinedBitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
         var textureData = memoryStream.ToArray();
         File.WriteAllBytes(combinedImagePath, textureData);
         Plugin.Logger.LogInformation("Saved vertical array texture to {Path}", combinedImagePath);

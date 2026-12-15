@@ -37,9 +37,15 @@ public sealed class Plugin : IDalamudPlugin
             InteropGenerator.Runtime.Resolver.GetInstance.Resolve();
 #endif
             
-            var config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+            var config = pluginInterface.GetPluginConfig() as Configuration;
+            if (config == null)
+            {
+                // 新安裝不自動彈出更新紀錄視窗（內容與連結是上游的）；既有使用者的設定照舊。
+                config = new Configuration();
+                config.UpdateConfig.ShowUpdateWindow = false;
+            }
             pluginInterface.Inject(config);
-            config.Migrate();
+            config.Migrate(pluginLog);
             
             Alloc.Init();
 
@@ -61,7 +67,7 @@ public sealed class Plugin : IDalamudPlugin
                     .AddServices(pluginInterface)    
                     .AddSingleton(config)
                     .AddUi()
-                    .AddSingleton(new SqPack(Environment.CurrentDirectory));
+                    .AddSingleton(new SqPack(GetGameDirectory()));
             });
 
             app = host.Build();
@@ -75,8 +81,19 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e)
         {
             pluginLog.LogError(e, "Failed to initialize plugin");
+            // 先釋放已經建立的部分（可能含已啟用的 hook），再往外擲，讓 Dalamud 顯示載入失敗。
             Dispose();
+            throw;
         }
+    }
+
+    // 工作目錄可能被別的元件改掉，優先用遊戲執行檔所在的資料夾。
+    private static string GetGameDirectory()
+    {
+        var processDirectory = Path.GetDirectoryName(Environment.ProcessPath);
+        return processDirectory != null && Directory.Exists(Path.Combine(processDirectory, "sqpack"))
+                   ? processDirectory
+                   : Environment.CurrentDirectory;
     }
 
     public void Dispose()

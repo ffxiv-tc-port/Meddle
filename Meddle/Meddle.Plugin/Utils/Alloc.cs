@@ -31,5 +31,6 @@ internal static class Alloc {
     }
     public static void Dispose() {
         Marshal.FreeHGlobal(MatrixAlloc);
+        MatrixAlloc = IntPtr.Zero;
     }
 }

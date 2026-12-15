@@ -61,7 +61,8 @@ public unsafe class LiveCharacterTab : ITab
     private Task exportTask = Task.CompletedTask;
     private CancellationTokenSource cancelToken = new();
 
-    private ICharacter? selectedCharacter;
+    // 台服加固：只存 GameObjectId，不存 ICharacter（理由見 CommonUi.ResolveCharacter）。
+    private ulong selectedCharacterId;
     private ProgressWrapper? progress;
     private bool requestedPopup;
     private Action? drawExportSettingsCallback;
@@ -98,13 +99,13 @@ public unsafe class LiveCharacterTab : ITab
 
     private bool IsDisposed { get; set; }
 
-    public string Name => "Character";
+    public string Name => "角色";
     public int Order => (int)WindowOrder.Character;
 
     public void Draw()
     {
         UiUtil.DrawProgress(exportTask, progress, cancelToken);
-        commonUi.DrawCharacterSelect(ref selectedCharacter, ObjectUtil.ValidationFlags.IsVisible);
+        var selectedCharacter = commonUi.DrawCharacterSelect(ref selectedCharacterId, ObjectUtil.ValidationFlags.IsVisible);
         if (selectedCharacter != null)
         {
             var charPtr = (CSCharacter*)selectedCharacter.Address;
@@ -173,7 +174,7 @@ public unsafe class LiveCharacterTab : ITab
             //humanData = resolverService.ParseHuman(cBase);
             var humanData = ParseMaterialUtil.ParseHuman(cBase);
             DrawHumanCharacter(humanData);
-            ExportButton("Export All Models With Attaches", () =>
+            ExportButton("匯出全部模型（含附加物）", () =>
             {
                 var info = resolverService.ParseCharacter(character);
                 if (info == null)
@@ -282,7 +283,7 @@ public unsafe class LiveCharacterTab : ITab
                 config.Save();
             }
 
-            if (ImGui.Button("Export"))
+            if (ImGui.Button("匯出"))
             {
                 name = name.SanitizeFileName();
                 var defaultName = $"Character-{name}-{DateTime.Now:yyyy-MM-dd-HH-mm-ss}";
@@ -345,7 +346,7 @@ public unsafe class LiveCharacterTab : ITab
         using var drawObjectId = ImRaii.PushId($"{(nint)drawObject}");
         var cBase = (CSCharacterBase*)drawObject;
 
-        ExportButton("Export All Models", () =>
+        ExportButton("匯出全部模型", () =>
         {
             var info = resolverService.ParseDrawObject((DrawObject*)cBase);
             if (info == null)
@@ -364,7 +365,7 @@ public unsafe class LiveCharacterTab : ITab
         }).ToArray();
         using (ImRaii.Disabled(currentSelectedModels.Length == 0))
         {
-            var label = $"Export Selected Models ({currentSelectedModels.Length})";
+            var label = $"匯出所選模型（{currentSelectedModels.Length}）";
             ExportButton(label, () =>
             {
                 var info = resolverService.ParseDrawObject((DrawObject*)cBase);
@@ -482,7 +483,8 @@ public unsafe class LiveCharacterTab : ITab
                 // Note; since character materials are stored in model->Materials instead of model->ModelResourceHandle->Materials, 
                 if (ImGui.MenuItem("Open Material Window"))
                 {
-                    mdlMaterialWindowManager.AddMaterialWindow(model);
+                    // 台服加固：視窗只保存識別（繪製物件位址＋models 索引），每幀從物件表重查。
+                    mdlMaterialWindowManager.AddCharacterMaterialWindow(cPtr, mPtr);
                 }
             }
 
@@ -548,7 +550,7 @@ public unsafe class LiveCharacterTab : ITab
             {
                 var localMaterialIdx = materialIdx;
                 var materialPtr = model->MaterialsSpan[localMaterialIdx];
-                DrawMaterial(materialPtr.Value, materialIdx, slotIdx => GetColorTableTexture(cBase, slotIdx, localMaterialIdx),
+                DrawMaterial(materialPtr.Value, materialIdx, () => GetColorTableTexture(cBase, (int)model->SlotIndex, localMaterialIdx),
                              GetMaterialName(model, localMaterialIdx));
             }
         }
@@ -710,7 +712,7 @@ public unsafe class LiveCharacterTab : ITab
         return materialName;
     }
 
-    private void DrawMaterial(Pointer<CSMaterial> mtPtr, int materialIdx, Func<int, Pointer<Texture>>? getColorTableTexture, string? materialName)
+    private void DrawMaterial(Pointer<CSMaterial> mtPtr, int materialIdx, Func<Pointer<Texture>>? getColorTableTexture, string? materialName)
     {
         if (mtPtr == null || mtPtr.Value == null || mtPtr.Value->MaterialResourceHandle == null)
         {
@@ -790,7 +792,8 @@ public unsafe class LiveCharacterTab : ITab
                                                     var fileName = Path.GetFileNameWithoutExtension(name);
                                                     var filePath = Path.Combine(path, $"{fileName}.png");
                                                     using var memoryStream = new MemoryStream();
-                                                    tex.Bitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
+                                                    using var bitmap = tex.Bitmap;
+                                                    bitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
                                                     var textureBytes = memoryStream.ToArray();
                                                     File.WriteAllBytes(filePath, textureBytes);
                                                 }
@@ -816,7 +819,7 @@ public unsafe class LiveCharacterTab : ITab
             ImGui.Text($"Shader Flags: 0x{material->ShaderFlags:X8}");
 
 
-            var colorTableTexturePtr = getColorTableTexture?.Invoke(materialIdx);
+            var colorTableTexturePtr = getColorTableTexture?.Invoke();
             if (colorTableTexturePtr != null && colorTableTexturePtr.Value != null &&
                 ImGui.CollapsingHeader("Color Table"))
             {
@@ -870,7 +873,8 @@ public unsafe class LiveCharacterTab : ITab
                 var gpuTex = DxHelper.ExportTextureResource(textureEntry.Texture->Texture);
                 var textureData = gpuTex.Resource.ToTexture();
                 using var memoryStream = new MemoryStream();
-                textureData.Bitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
+                using var bitmap = textureData.Bitmap;
+                bitmap.Encode(memoryStream, SKEncodedImageFormat.Png, 100);
                 var textureBytes = memoryStream.ToArray();
 
                 fileDialog.SaveFileDialog("Save Texture", "PNG Image{.png}", defaultFileName, ".png",
@@ -933,9 +937,9 @@ public unsafe class LiveCharacterTab : ITab
             var wrap = textureCache.GetOrAdd($"{(nint)textureEntry.Texture->Texture}", () =>
             {
                 var gpuTex = DxHelper.ExportTextureResource(textureEntry.Texture->Texture);
-                var textureData = gpuTex.Resource.ToBitmap().GetPixelSpan();
+                using var bitmap = gpuTex.Resource.ToBitmap();
                 var wrap = textureProvider.CreateFromRaw(
-                    RawImageSpecification.Rgba32((int)gpuTex.Resource.Width, (int)gpuTex.Resource.Height), textureData,
+                    RawImageSpecification.Rgba32((int)gpuTex.Resource.Width, (int)gpuTex.Resource.Height), bitmap.GetPixelSpan(),
                     $"Meddle_{(nint)textureEntry.Texture->Texture}_{textureFileName}");
                 return wrap;
             });

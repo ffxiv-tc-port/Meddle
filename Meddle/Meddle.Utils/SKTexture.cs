@@ -12,6 +12,7 @@ public sealed class SkTexture
         public int Height { get; }
         public Vector2 Size => new(Width, Height);
 
+        /// <summary>每次取用都是新的點陣圖，由呼叫端 Dispose。</summary>
         public SKBitmap Bitmap
         {
             get

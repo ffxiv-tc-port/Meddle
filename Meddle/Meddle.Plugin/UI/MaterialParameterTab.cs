@@ -20,7 +20,6 @@ namespace Meddle.Plugin.UI;
 public class MaterialParameterTab : ITab
 {
     public MenuType MenuType => MenuType.Debug;
-    private readonly Dictionary<string, Pointer<Material>> materialCache = new();
     private readonly Dictionary<string, MtrlFile> mtrlCache = new();
     private readonly Dictionary<string, float[]> mtrlConstantCache = new();
     private readonly CommonUi commonUi;
@@ -43,29 +42,34 @@ public class MaterialParameterTab : ITab
         this.pack = pack;
     }
 
-    private ICharacter? selectedCharacter;
-    public string Name => "Material Parameters";
+    // 台服加固：只存 GameObjectId，不存 ICharacter（理由見 CommonUi.ResolveCharacter）。
+    private ulong selectedCharacterId;
+    public string Name => "材質參數";
     public int Order => 3;
+
+    /// <summary>
+    ///     台服加固：這個分頁會把值直接寫回遊戲的 CustomizeParameter／材質常數緩衝區，
+    ///     台服版預設隱藏，要在「設定」分頁自己打開。
+    /// </summary>
+    public bool Enabled => config.ShowAdvancedMemoryEditing;
 
     public void Dispose()
     {
         shpkCache.Clear();
         mtrlConstantCache.Clear();
-        materialCache.Clear();
     }
 
     public void Draw()
     {
         ImGui.TextColored(new Vector4(1, 0, 0, 1),
-                          "Warning: This tab is for advanced users only. Modifying material parameters may cause crashes or other issues.");
+                          "警告：此分頁僅供進階使用者。修改材質參數會直接寫入遊戲記憶體，上游標示可能造成崩潰或其他問題。");
 
-        commonUi.DrawCharacterSelect(ref selectedCharacter);
+        var selectedCharacter = commonUi.DrawCharacterSelect(ref selectedCharacterId);
 
         if (ImGui.Button("Clear Cache"))
         {
             shpkCache.Clear();
             mtrlConstantCache.Clear();
-            materialCache.Clear();
         }
 
         if (selectedCharacter != null)
@@ -83,7 +87,9 @@ public class MaterialParameterTab : ITab
         {
             if (human != lastHuman)
             {
-                if (lastHuman != null && lastHuman.Value != null)
+                // 台服加固：lastHuman 是上一幀存下來的原生指標，該物件可能早就不存在了。
+                // 解參用之前先確認它這一幀還掛在物件表上的某個角色底下——AVE 是 try/catch 攔不到的。
+                if (lastHuman != null && lastHuman.Value != null && commonUi.IsLiveDrawObject(lastHuman.Value))
                 {
                     // restore defaults
                     var lastParams = lastHuman.Value->CustomizeParameterCBuffer->TryGetBuffer<CustomizeParameter>();
@@ -222,33 +228,40 @@ public class MaterialParameterTab : ITab
         customizeParameters = parameter;
     }
 
+    // Material* 換裝或換區就會被釋放：只走這一幀模型上的材質，跨幀只留「檔名 → 原始常數」。
+    private unsafe void RestoreMaterialConstants(CharacterBase* cBase)
+    {
+        foreach (var mdlPtr in cBase->ModelsSpan)
+        {
+            if (mdlPtr.Value == null)
+                continue;
+
+            foreach (var mtrlPtr in mdlPtr.Value->MaterialsSpan)
+            {
+                var material = mtrlPtr.Value;
+                if (material == null)
+                    continue;
+
+                var mtrlFileName = material->MaterialResourceHandle->FileName.ParseString();
+                if (mtrlConstantCache.TryGetValue(mtrlFileName, out var mtrlConstants))
+                {
+                    mtrlConstants.CopyTo(material->MaterialParameterCBuffer->TryGetBuffer<float>());
+                }
+            }
+        }
+    }
+
     public unsafe void DrawCharacter(ICharacter character)
     {
         ImGui.Checkbox("Only Show Changed", ref onlyShowChanged);
 
         var charPtr = (CSCharacter*)character.Address;
+        var cBase = (CharacterBase*)charPtr->GameObject.DrawObject;
         if (ImGui.Button("Restore all defaults"))
         {
-            // iterate all material pointers, check if valid and restore from mtrlConstantCache
-            foreach (var (_, mtrlPtr) in materialCache)
-            {
-                if (mtrlPtr == null)
-                    continue;
-
-                var material = mtrlPtr.Value;
-                if (material == null)
-                    continue;
-
-                var materialParams = material->MaterialParameterCBuffer->TryGetBuffer<float>();
-                var mtrlFileName = material->MaterialResourceHandle->FileName.ParseString();
-                if (mtrlConstantCache.TryGetValue(mtrlFileName, out var mtrlConstants))
-                {
-                    mtrlConstants.CopyTo(materialParams);
-                }
-            }
+            RestoreMaterialConstants(cBase);
         }
 
-        var cBase = (CharacterBase*)charPtr->GameObject.DrawObject;
         DrawCustomizeParams(cBase);
 
         foreach (var mdlPtr in cBase->ModelsSpan)
@@ -277,21 +290,6 @@ public class MaterialParameterTab : ITab
                         continue;
 
                     var mtrlFileName = material->MaterialResourceHandle->FileName.ParseString();
-
-                    if (!materialCache.TryGetValue(mtrlFileName, out var materialPtr))
-                    {
-                        materialCache[mtrlFileName] = material;
-                    }
-                    else
-                    {
-                        material = materialPtr;
-                    }
-
-                    if (material == null)
-                    {
-                        materialCache.Remove(mtrlFileName);
-                        continue;
-                    }
 
                     using var mtrlId = ImRaii.PushId(mtrlFileName);
                     if (ImGui.CollapsingHeader(mtrlFileName))
